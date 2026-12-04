@@ -1,15 +1,15 @@
 // The numeric Bedrock IDs and QR payloads remain stable when a display name changes.
 const heroes = {
-  '001':'Sojourner Truth','002':'Harriet Tubman','003':'Abraham Lincoln','004':'',
-  '005':'Clara Barton','006':'Benjamin Franklin','007':'','008':'Dwight D. Eisenhower',
+  '001':'Sojourner Truth','002':'Benjamin Franklin','003':'Clara Barton','004':'Frederick Douglass',
+  '005':'Abraham Lincoln','006':'Harriet Tubman','007':'George Washington','008':'Dwight D. Eisenhower',
   '009':'Rosa Parks','010':'Neil Armstrong','011':'Grace Hopper','012':'Jackie Robinson',
 };
 export const heroName=id=>heroes[String(id).padStart(3,'0')]||'';
 // Named locations on the signs being installed. Each entry contains the number of bays in use.
 export const signedRows=[
-  {name:'Washington',aisle:null,hero:'George Washington',bays:11},
-  {name:'Tubman',aisle:'002',hero:'Harriet Tubman',bays:6},
-  {name:'Lincoln',aisle:'003',hero:'Abraham Lincoln',bays:6},
+  {name:'Washington',aisle:'007',hero:'George Washington',bays:11},
+  {name:'Tubman',aisle:'006',hero:'Harriet Tubman',bays:6},
+  {name:'Lincoln',aisle:'005',hero:'Abraham Lincoln',bays:6},
   {name:'Parks',aisle:'009',hero:'Rosa Parks',bays:6},
 ];
 export function signedRowForKey(key){
@@ -23,7 +23,7 @@ export function rackAisles(response){
   if(response?.ok!==true||response.warn)throw Error('Bedrock could not read the warehouse map. Try again.');
   // Bedrock itself uses this floor plan until a shared layout is saved.
   const aisles=response.layout===null?Object.keys(heroes).sort().map(id=>({
-    id,bayStart:['005','006'].includes(id)?10:1,bayCount:['005','006'].includes(id)?5:14
+    id,bayStart:1,bayCount:['005','006'].includes(id)?6:14
   })):response.layout?.aisles;
   if(!Array.isArray(aisles)||!aisles.length)throw Error('Bedrock returned an empty warehouse map.');
   const seen=new Set();
