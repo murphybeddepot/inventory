@@ -555,9 +555,10 @@ $('btnReset').onclick=()=>{
 
 /* ---------- ORDER-CONTEXT BOOT (v3.13) ---------- */
 
-async function bootReleasedOrder(number, stock = false){
-  S.orderNumber = stock ? 'stock:' + number : number;
-  const label = stock ? number : 'Order #' + number;
+async function bootReleasedOrder(number, lookup = 'order'){
+  const stock = lookup === 'stock', packet = lookup === 'build';
+  S.orderNumber = lookup === 'order' ? number : lookup + ':' + number;
+  let label = packet ? 'Production packet' : stock ? number : 'Order #' + number;
   $('skuLabel').textContent = label;
   const back = $('guideBack');
   back.href = '../';
@@ -566,22 +567,29 @@ async function bootReleasedOrder(number, stock = false){
   state.textContent = 'Loading released stacking recipe…';
   try {
     const url = new URL('https://mbd-label-stamper.murphybeddepot.workers.dev/production/stacking-guide');
-    url.searchParams.set(stock ? 'stock' : 'order', number);
+    url.searchParams.set(lookup, number);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     const response = await fetch(url, {cache:'no-store', signal:controller.signal}).finally(() => clearTimeout(timeout));
     if(!response.ok) throw new Error('Recipe lookup failed');
-    const {recipes, missing} = await response.json();
+    const {job, recipes, missing} = await response.json();
+    if(packet){
+      label = job;
+      $('skuLabel').textContent = label;
+      back.href = new URL('/production-desk/?' + new URLSearchParams({jobs:job}), url);
+      back.title = 'Back to Production Desk';
+    }
     if(!recipes.length){
-      state.textContent = 'No released stacking recipe for this ' + (stock ? 'stock job.' : 'order.');
+      state.textContent = 'No released stacking recipe for this ' + (packet ? 'packet.' : stock ? 'stock job.' : 'order.');
       return;
     }
     const picker = $('releasedRecipePicker');
-    picker.title = 'Production job';
-    for(const recipe of recipes) picker.add(new Option(recipe.job));
+    picker.title = packet ? 'Stacking recipe' : 'Production job';
+    for(const recipe of recipes) picker.add(new Option(recipe.name || recipe.job));
     picker.hidden = recipes.length === 1 && !missing;
     if(missing){
-      const unavailable = new Option(missing + ' assigned job' + (missing === 1 ? '' : 's') + ' without a released recipe');
+      const item = packet ? ' component' : ' assigned job';
+      const unavailable = new Option(missing + item + (missing === 1 ? '' : 's') + ' without a released recipe');
       unavailable.disabled = true;
       picker.add(unavailable);
     }
@@ -591,8 +599,9 @@ async function bootReleasedOrder(number, stock = false){
       $('skuLabel').textContent = label;
       $('skuLabel').title = recipe.job;
       const drawing = $('releasedDrawing');
-      drawing.href = new URL(recipe.pdf, url);
-      drawing.hidden = false;
+      drawing.hidden = !recipe.pdf;
+      if(recipe.pdf) drawing.href = new URL(recipe.pdf, url);
+      else drawing.removeAttribute('href');
       S.snapshot = {layers:recipe.guide.layers.map(layer => layer.parts)};
       S.activeLayerIdx = 0;
       S.inPlace.clear();
@@ -714,7 +723,9 @@ window.addEventListener('resize', ()=>{if(S.snapshot)renderAll();});
   const order=qs.get('order');
   const sku=qs.get('sku');
   const stock=qs.get('stock');
-  if(stock && !order && !sku){ bootReleasedOrder(stock.trim().toUpperCase(), true); return; }
+  const build=qs.get('build');
+  if(build && !order && !stock && !sku){ bootReleasedOrder(build, 'build'); return; }
+  if(stock && !order && !sku){ bootReleasedOrder(stock.trim().toUpperCase(), 'stock'); return; }
   if(order && !sku){ bootReleasedOrder(order.trim().replace(/^#/, '')); return; }
   if(order){ bootWithOrder(order, sku); return; }
   if(sku){ loadRecipe(sku); return; }
