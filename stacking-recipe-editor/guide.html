@@ -556,7 +556,7 @@ $('btnReset').onclick=()=>{
 /* ---------- ORDER-CONTEXT BOOT (v3.13) ---------- */
 
 async function bootReleasedOrder(number, lookup = 'order'){
-  const stock = lookup === 'stock', packet = lookup === 'build';
+  const stock = lookup === 'stock', packet = lookup === 'build' || lookup === 'remake';
   S.orderNumber = lookup === 'order' ? number : lookup + ':' + number;
   let label = packet ? 'Production packet' : stock ? number : 'Order #' + number;
   $('skuLabel').textContent = label;
@@ -608,8 +608,15 @@ async function bootReleasedOrder(number, lookup = 'order'){
       restoreProgress();
       renderAll();
     };
+    const role=packet?new URLSearchParams(location.search).get('component'):null;
+    const initial=role?recipes.findIndex(recipe=>recipe.role===role):0;
+    if(initial<0){
+      state.textContent='The requested component has no released stacking recipe.';
+      return;
+    }
+    picker.selectedIndex=initial;
     picker.addEventListener('change', () => show(recipes[picker.selectedIndex]));
-    show(recipes[0]);
+    show(recipes[initial]);
   } catch(error) {
     state.textContent = 'Could not load the stacking recipe. Reopen Stack to try again.';
   }
@@ -724,7 +731,9 @@ window.addEventListener('resize', ()=>{if(S.snapshot)renderAll();});
   const sku=qs.get('sku');
   const stock=qs.get('stock');
   const build=qs.get('build');
-  if(build && !order && !stock && !sku){ bootReleasedOrder(build, 'build'); return; }
+  const remake=qs.get('remake');
+  if(remake && !build && !order && !stock && !sku){ bootReleasedOrder(remake, 'remake'); return; }
+  if(build && !remake && !order && !stock && !sku){ bootReleasedOrder(build, 'build'); return; }
   if(stock && !order && !sku){ bootReleasedOrder(stock.trim().toUpperCase(), 'stock'); return; }
   if(order && !sku){ bootReleasedOrder(order.trim().replace(/^#/, '')); return; }
   if(order){ bootWithOrder(order, sku); return; }
