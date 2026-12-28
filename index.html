@@ -4171,15 +4171,58 @@ function switchTab(name) {
 let stackList = null;
 let stackListLoading = false;
 
+let stackSearchTimer;
+let stackSearchGeneration = 0;
+
 function renderStackList() {
-  if (!stackList) return;
-  const tokens = document.getElementById('stackSearch').value.toUpperCase().replace(/#/g, '').trim().split(/\s+/);
+  const input = document.getElementById('stackSearch').value.trim().toUpperCase();
+  const generation = ++stackSearchGeneration;
+  clearTimeout(stackSearchTimer);
+  const exact = /^#?(\d{4,8}|J\d{3,5}(?:-\d+)?)(-S\.?A\.?F\.?E\.?)?$/.exec(input);
+  if (!exact) {
+    drawStackResults(stackList || {orders:[], stock:[]});
+    if (!stackList && !input) document.getElementById('stackStatus').textContent = 'Enter an order or stock number.';
+    return;
+  }
+  const id = exact[1];
+  const stock = id.startsWith('J');
+  const key = stock ? 'stock' : 'order';
+  if (!exact[2] && stackList?.stock.some(row => row.id === id || row.assignedOrder === id)) {
+    drawStackResults(stackList);
+    return;
+  }
+  drawStackResults({orders:[], stock:[]});
+  const status = document.getElementById('stackStatus');
+  status.textContent = 'Looking up the released recipe…';
+  stackSearchTimer = setTimeout(async () => {
+    try {
+      const url = new URL('https://mbd-label-stamper.murphybeddepot.workers.dev/production/stacking-guide');
+      url.searchParams.set(key, id);
+      const response = await fetch(url, {cache:'no-store', signal:AbortSignal.timeout(20000)});
+      if (!response.ok) throw new Error('Lookup unavailable');
+      const data = await response.json();
+      if (generation !== stackSearchGeneration) return;
+      const jobs = data.recipes.filter(recipe => recipe.guide?.layers?.length &&
+        (!exact[2] || recipe.job.toUpperCase() === id + '-SAFE')).map(recipe => ({job:recipe.job}));
+      const results = {orders:[], stock:[]};
+      if (jobs.length) results[stock ? 'stock' : 'orders'].push({id, jobs});
+      drawStackResults(results, []);
+    } catch {
+      if (generation !== stackSearchGeneration) return;
+      if (stackList) drawStackResults(stackList);
+      else status.textContent = 'Could not load this recipe. Tap Refresh to retry.';
+    }
+  }, 200);
+}
+
+function drawStackResults(results, exactTokens) {
+  const tokens = exactTokens || document.getElementById('stackSearch').value.toUpperCase().replace(/#/g, '').trim().split(/\s+/);
   let count = 0;
   for (const [key, sectionId] of [['orders','stackOrders'], ['stock','stackStock']]) {
     const section = document.getElementById(sectionId);
     const list = section.querySelector('ul');
     const stock = key === 'stock';
-    const matches = stackList[key].filter(row => {
+    const matches = results[key].filter(row => {
       const text = [row.id, row.assignedOrder || '', ...row.jobs.map(job => job.job)].join(' ').toUpperCase();
       return tokens.every(token => text.includes(token));
     });
@@ -4211,11 +4254,12 @@ function renderStackList() {
 }
 
 async function loadStackList() {
+  if (document.getElementById('stackSearch').value.trim()) renderStackList();
   if (stackListLoading) return;
   const status = document.getElementById('stackStatus');
   const secret = typeof GROUND_SECRET === 'undefined' ? '' : GROUND_SECRET;
   if (!secret) {
-    status.textContent = 'Set up this Bedrock device to see the Stack list.';
+    if (!document.getElementById('stackSearch').value.trim()) status.textContent = 'Enter an order or stock number, or set up this device to browse the full list.';
     return;
   }
   stackListLoading = true;
