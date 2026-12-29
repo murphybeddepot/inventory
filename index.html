@@ -4178,7 +4178,8 @@ function renderStackList() {
   const input = document.getElementById('stackSearch').value.trim().toUpperCase();
   const generation = ++stackSearchGeneration;
   clearTimeout(stackSearchTimer);
-  const exact = /^#?(\d{4,8}|J\d{3,5}(?:-\d+)?)(-S\.?A\.?F\.?E\.?)?$/.exec(input);
+  const exact = /^#?(\d{4,8}|J\d{3,5}(?:-\d+)?)(-S\.?A\.?F\.?E\.?)?$/.exec(input)
+    || /^#?(\d{4,8}(?:-[A-Z0-9]+)+)$/.exec(input);
   if (!exact) {
     drawStackResults(stackList || {orders:[], stock:[]});
     if (!stackList && !input) document.getElementById('stackStatus').textContent = 'Enter an order or stock number.';
